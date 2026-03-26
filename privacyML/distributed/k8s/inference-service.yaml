@@ -1,0 +1,14 @@
+# Headless service for StatefulSet — provides stable DNS:
+#   inference-0.inference-headless, inference-1.inference-headless
+apiVersion: v1
+kind: Service
+metadata:
+  name: inference-headless
+spec:
+  clusterIP: None
+  selector:
+    app: inference
+  ports:
+    - port: 50051
+      targetPort: 50051
+      name: grpc

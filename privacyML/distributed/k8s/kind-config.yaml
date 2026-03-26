@@ -1,0 +1,13 @@
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+networking:
+  # Disable default CNI — Cilium will be installed as the CNI
+  disableDefaultCNI: true
+  # Disable kube-proxy — Cilium replaces it with eBPF
+  kubeProxyMode: none
+nodes:
+  - role: control-plane
+  - role: worker
+  - role: worker
+  - role: worker
+  - role: worker

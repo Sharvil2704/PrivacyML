@@ -1,0 +1,32 @@
+# Cilium Helm values for Kind cluster with Big TCP enabled.
+#
+# Big TCP allows GSO/GRO segments up to 192 KB, reducing per-packet CPU
+# overhead for large CKKS ciphertext transfers (~1 MB input, ~836 KB output).
+# Standard TCP with 1500 MTU segments these into ~700 packets; Big TCP
+# reduces this to ~6 segments.
+
+kubeProxyReplacement: true
+
+k8sServiceHost: 172.18.0.3
+k8sServicePort: 6443
+
+# Big TCP: enable IPv4 GSO/GRO offloading.
+# Note: Requires kernel support. Disabled in Kind (Docker-in-Docker)
+# since the nested kernel lacks GSO/GRO offload paths.
+# Enable on bare-metal or VM-based clusters with kernel >= 5.19.
+enableIPv4BIGTCP: false
+
+# Use eBPF host routing for better performance
+bpf:
+  masquerade: true
+
+# Required for Kind (no cloud provider)
+ipam:
+  mode: kubernetes
+
+# Hubble observability (optional, useful for debugging)
+hubble:
+  relay:
+    enabled: false
+  ui:
+    enabled: false

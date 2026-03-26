@@ -1,0 +1,96 @@
+services:
+  redis:
+    image: redis:7-alpine
+    pull_policy: if_not_present
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  inference-0:
+    image: privacyml-server:latest
+    pull_policy: never
+    environment:
+      - CONTEXT_PATH=/app/context/public_context.bin
+      - MODEL_WEIGHTS_FILE=/app/context/model_weights.json
+      - GRPC_PORT=50051
+    volumes:
+      - ./distributed/docker/context/model_weights.json:/app/context/model_weights.json:ro
+      - ./distributed/grpc_server.py:/app/distributed/grpc_server.py:ro
+      - ./src:/app/src:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  inference-1:
+    image: privacyml-server:latest
+    pull_policy: never
+    environment:
+      - CONTEXT_PATH=/app/context/public_context.bin
+      - MODEL_WEIGHTS_FILE=/app/context/model_weights.json
+      - GRPC_PORT=50051
+    volumes:
+      - ./distributed/docker/context/model_weights.json:/app/context/model_weights.json:ro
+      - ./distributed/grpc_server.py:/app/distributed/grpc_server.py:ro
+      - ./src:/app/src:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  inference-2:
+    image: privacyml-server:latest
+    pull_policy: never
+    environment:
+      - CONTEXT_PATH=/app/context/public_context.bin
+      - MODEL_WEIGHTS_FILE=/app/context/model_weights.json
+      - GRPC_PORT=50051
+    volumes:
+      - ./distributed/docker/context/model_weights.json:/app/context/model_weights.json:ro
+      - ./distributed/grpc_server.py:/app/distributed/grpc_server.py:ro
+      - ./src:/app/src:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  inference-3:
+    image: privacyml-server:latest
+    pull_policy: never
+    environment:
+      - CONTEXT_PATH=/app/context/public_context.bin
+      - MODEL_WEIGHTS_FILE=/app/context/model_weights.json
+      - GRPC_PORT=50051
+    volumes:
+      - ./distributed/docker/context/model_weights.json:/app/context/model_weights.json:ro
+      - ./distributed/grpc_server.py:/app/distributed/grpc_server.py:ro
+      - ./src:/app/src:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  combined-benchmark:
+    image: privacyml-client:latest
+    pull_policy: never
+    environment:
+      - CONTEXT_PATH=/app/context/full_context.bin
+      - SERVER_ENDPOINTS=inference-0:50051,inference-1:50051,inference-2:50051,inference-3:50051
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - NUM_QUERIES=200
+      - BATCH_PAGE_SIZE=8
+    volumes:
+      - ./distributed/grpc_client.py:/app/distributed/grpc_client.py:ro
+      - ./distributed/grpc_server.py:/app/distributed/grpc_server.py:ro
+      - ./distributed/combined_benchmark.py:/app/distributed/combined_benchmark.py:ro
+      - ./distributed/benchmark_distributed.py:/app/distributed/benchmark_distributed.py:ro
+      - ./distributed/redis_adapters.py:/app/distributed/redis_adapters.py:ro
+      - ./src:/app/src:ro
+    command: ["python", "-m", "distributed.combined_benchmark"]
+    depends_on:
+      - redis
+      - inference-0
+      - inference-1
+      - inference-2
+      - inference-3

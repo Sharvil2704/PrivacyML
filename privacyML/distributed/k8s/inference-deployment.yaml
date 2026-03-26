@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: inference
+spec:
+  serviceName: inference-headless
+  replicas: 2
+  selector:
+    matchLabels:
+      app: inference
+  template:
+    metadata:
+      labels:
+        app: inference
+    spec:
+      containers:
+        - name: inference
+          image: privacyml-server:latest
+          imagePullPolicy: Never  # Loaded via kind load docker-image
+          ports:
+            - containerPort: 50051
+              name: grpc
+          env:
+            - name: CONTEXT_PATH
+              value: /app/context/public_context.bin
+            - name: GRPC_PORT
+              value: "50051"
+            - name: MODEL_WEIGHTS_FILE
+              value: /app/config/model_weights.json
+          volumeMounts:
+            - name: model-weights
+              mountPath: /app/config
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "500m"
+            limits:
+              memory: "2Gi"
+              cpu: "1000m"
+          readinessProbe:
+            exec:
+              command:
+                - python
+                - -c
+                - |
+                  import grpc
+                  from distributed.generated import inference_pb2, inference_pb2_grpc
+                  ch = grpc.insecure_channel('localhost:50051')
+                  stub = inference_pb2_grpc.InferenceServiceStub(ch)
+                  resp = stub.HealthCheck(inference_pb2.HealthCheckRequest())
+                  assert resp.status == 1
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+      volumes:
+        - name: model-weights
+          configMap:
+            name: model-weights

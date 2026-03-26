@@ -1,0 +1,9 @@
+My Pods Can't See My Data: Privacy-Preserving ML on Kubernetes
+
+Healthcare and finance need ML inference on sensitive data but can't expose records to cloud servers. Homomorphic encryption lets servers compute on data they cannot read but shipping 1.8 MB encrypted tensors and running 45 ms ciphertext dot products breaks assumptions Kubernetes was built on.
+
+This talk builds a privacy-preserving inference system on Kubernetes. Clients encrypt features using CKKS homomorphic encryption and send ciphertext over gRPC to inference pods that return predictions without seeing plaintext. A consistent hash ring routes queries across a StatefulSet while Redis bloom filters and caches skip redundant encryption bringing hits to 0.2ms.
+
+We cover what worked and what didn't. Batched gRPC amortizes network cost across eight queries per round trip. Cilium eBPF handles large message routing. Warmup kills cold start spikes. But scaling hits 61 percent efficiency because homomorphic math is irreducibly CPU bound and adding pods does not change algebra.
+
+You leave with a working architecture for encrypted inference on Kubernetes and an honest take on where cloud native helps and where math wins.

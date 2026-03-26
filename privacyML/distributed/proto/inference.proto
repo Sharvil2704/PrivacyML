@@ -1,0 +1,67 @@
+syntax = "proto3";
+
+package privacyml;
+
+
+service InferenceService {
+  // Run encrypted inference (dot product + bias) on a CKKS ciphertext.
+  rpc Predict (PredictRequest) returns (PredictResponse);
+
+  // Run batch encrypted inference — multiple queries in a single gRPC call.
+  rpc BatchPredict (BatchPredictRequest) returns (BatchPredictResponse);
+
+  // Health check for Kubernetes readiness probes.
+  rpc HealthCheck (HealthCheckRequest) returns (HealthCheckResponse);
+}
+
+message PredictRequest {
+  // Serialized TenSEAL CKKSVector (~1 MB for 30 features).
+  bytes encrypted_input = 1;
+
+  // Client-assigned request ID for correlation.
+  string request_id = 2;
+}
+
+message PredictResponse {
+  // Serialized TenSEAL CKKSVector after dot product + bias (~836 KB).
+  bytes encrypted_output = 1;
+
+  // Server-side inference time in milliseconds.
+  double server_inference_ms = 2;
+
+  // Echoed request ID.
+  string request_id = 3;
+}
+
+message BatchPredictRequest {
+  // Multiple serialized CKKSVector inputs.
+  repeated bytes encrypted_inputs = 1;
+
+  // Client-assigned batch ID for correlation.
+  string batch_id = 2;
+}
+
+message BatchPredictResponse {
+  // Corresponding serialized CKKSVector outputs.
+  repeated bytes encrypted_outputs = 1;
+
+  // Per-query server-side inference time in milliseconds.
+  repeated double server_inference_ms = 2;
+
+  // Wall-clock time for the entire batch on the server.
+  double batch_wall_ms = 3;
+
+  // Echoed batch ID.
+  string batch_id = 4;
+}
+
+message HealthCheckRequest {}
+
+message HealthCheckResponse {
+  enum ServingStatus {
+    UNKNOWN = 0;
+    SERVING = 1;
+    NOT_SERVING = 2;
+  }
+  ServingStatus status = 1;
+}

@@ -1,0 +1,69 @@
+# Multi-stage build for CKKS inference server.
+# Stage 1: Generate protobuf Python code.
+# Stage 2: Build TenSEAL from source (requires Debian bookworm / GCC 12 for pybind11 compat).
+# Stage 3: Server runtime with baked-in public context (~171 MB).
+
+# --- Stage 1: Proto generation ---
+FROM python:3.10-slim-bookworm AS proto-gen
+
+RUN pip install --no-cache-dir "grpcio-tools>=1.68.0"
+
+WORKDIR /build
+COPY distributed/proto/ proto/
+RUN mkdir -p generated && \
+    python -m grpc_tools.protoc \
+      -I proto \
+      --python_out=generated \
+      --grpc_python_out=generated \
+      proto/inference.proto && \
+    sed -i 's/^import inference_pb2/from . import inference_pb2/' generated/inference_pb2_grpc.py && \
+    touch generated/__init__.py
+
+# --- Stage 2: Build TenSEAL from source ---
+FROM python:3.10-slim-bookworm AS tenseal-builder
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential cmake git protobuf-compiler libprotobuf-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir setuptools wheel
+
+# Clone TenSEAL, patch setup.py for -j1 to avoid OOM, and build
+RUN git clone --depth 1 --branch v0.3.14 https://github.com/OpenMined/TenSEAL.git /tenseal && \
+    cd /tenseal && \
+    git submodule update --init --recursive && \
+    sed -i 's/"--", "-j"/"--", "-j1"/' setup.py && \
+    pip install .
+
+# --- Stage 3: Server runtime ---
+FROM python:3.10-slim-bookworm
+
+WORKDIR /app
+
+# Copy pre-built tenseal from builder
+COPY --from=tenseal-builder /usr/local/lib/python3.10/site-packages/ /usr/local/lib/python3.10/site-packages/
+
+# Install remaining dependencies
+COPY distributed/requirements-distributed.txt requirements-distributed.txt
+RUN pip install --no-cache-dir \
+    "scikit-learn>=1.3.0" "numpy>=1.24.0" "mmh3>=4.0.0" "phe>=1.5.0" \
+    -r requirements-distributed.txt
+
+# Copy source code
+COPY src/ src/
+COPY distributed/__init__.py distributed/__init__.py
+COPY distributed/grpc_server.py distributed/grpc_server.py
+
+# Copy generated protobuf code from stage 1
+COPY --from=proto-gen /build/generated/ distributed/generated/
+
+# Bake in the public CKKS context (no secret key, ~171 MB)
+COPY distributed/docker/context/public_context.bin /app/context/public_context.bin
+
+ENV CONTEXT_PATH=/app/context/public_context.bin
+ENV GRPC_PORT=50051
+ENV PYTHONUNBUFFERED=1
+
+EXPOSE 50051
+
+CMD ["python", "-m", "distributed.grpc_server"]

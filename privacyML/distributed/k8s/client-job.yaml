@@ -1,0 +1,41 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: privacyml-benchmark
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: benchmark
+          image: privacyml-client:latest
+          imagePullPolicy: Never  # Loaded via kind load docker-image
+          env:
+            - name: NUM_QUERIES
+              value: "200"
+            - name: REPEAT_RATES
+              value: "0,0.25,0.5,0.75"
+            - name: BATCH_PAGE_SIZE
+              value: "8"
+            - name: SERVICE_NAME
+              value: "inference-headless"
+            - name: SERVER_ENDPOINTS
+              value: "inference-0.inference-headless:50051,inference-1.inference-headless:50051,inference-2.inference-headless:50051,inference-3.inference-headless:50051"
+            - name: REDIS_HOST
+              value: "redis"
+            - name: REDIS_PORT
+              value: "6379"
+            - name: CONTEXT_PATH
+              value: /app/context/full_context.bin
+            - name: NUM_CLIENTS
+              value: "1,2,4,8"
+            - name: CONCURRENT_REPEAT_RATE
+              value: "0.0"
+          resources:
+            requests:
+              memory: "1Gi"
+              cpu: "1000m"
+            limits:
+              memory: "4Gi"
+              cpu: "4000m"

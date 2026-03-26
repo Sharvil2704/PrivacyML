@@ -1,0 +1,52 @@
+# Multi-stage build for CKKS distributed benchmark client.
+# Reuses the server's tenseal-builder stage (same base).
+
+FROM python:3.10-slim-bookworm AS proto-gen
+
+RUN pip install --no-cache-dir "grpcio-tools>=1.68.0"
+
+WORKDIR /build
+COPY distributed/proto/ proto/
+RUN mkdir -p generated && \
+    python -m grpc_tools.protoc \
+      -I proto \
+      --python_out=generated \
+      --grpc_python_out=generated \
+      proto/inference.proto && \
+    sed -i 's/^import inference_pb2/from . import inference_pb2/' generated/inference_pb2_grpc.py && \
+    touch generated/__init__.py
+
+# Reuse tenseal-builder from server image to avoid rebuilding
+FROM privacyml-server:latest AS tenseal-source
+
+# --- Client runtime ---
+FROM python:3.10-slim-bookworm
+
+WORKDIR /app
+
+# Copy pre-built tenseal from server image
+COPY --from=tenseal-source /usr/local/lib/python3.10/site-packages/ /usr/local/lib/python3.10/site-packages/
+
+# Install remaining dependencies
+COPY distributed/requirements-distributed.txt requirements-distributed.txt
+RUN pip install --no-cache-dir \
+    "scikit-learn>=1.3.0" "numpy>=1.24.0" "mmh3>=4.0.0" "phe>=1.5.0" \
+    -r requirements-distributed.txt
+
+# Copy source code
+COPY src/ src/
+COPY distributed/__init__.py distributed/__init__.py
+COPY distributed/grpc_client.py distributed/grpc_client.py
+COPY distributed/redis_adapters.py distributed/redis_adapters.py
+COPY distributed/benchmark_distributed.py distributed/benchmark_distributed.py
+
+# Copy generated protobuf code from stage 1
+COPY --from=proto-gen /build/generated/ distributed/generated/
+
+# Bake in the full CKKS context (with secret key, ~1.9 MB)
+COPY distributed/docker/context/full_context.bin /app/context/full_context.bin
+
+ENV CONTEXT_PATH=/app/context/full_context.bin
+ENV PYTHONUNBUFFERED=1
+
+CMD ["python", "-m", "distributed.benchmark_distributed"]
